@@ -65,6 +65,6 @@ export function IntroOverlay() {
     <div className="intro-mark">
       {Array.from({ length: 8 }, (_, i) => <span className="intro-slot" key={i} style={{ rotate: `${i * 45}deg` }}><span className="intro-petal" /></span>)}
     </div>
-    <div className="brand intro-wordmark"><span>Beyond<span className="brand-sub">Sustainability</span></span></div>
+    <div className="brand intro-wordmark"><span>2dot0 <span className="brand-sub">Farms</span></span></div>
   </div>
 }

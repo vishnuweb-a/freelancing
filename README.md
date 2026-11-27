@@ -1,4 +1,4 @@
-# Beyond Sustainability homepage
+# 2dot0 Farms homepage
 
 A responsive Vite prototype built with React, TypeScript, Tailwind CSS, shadcn-style Button and Sheet primitives (Radix), Anime.js 4, and Lucide.
 
@@ -15,6 +15,8 @@ Open the local URL printed by Vite. To check the project, run `npm run lint`, `n
 
 ## Content and images
 
-Company information and destinations are in `src/content.ts`. Service links open the matching section of the official Services page. Booking and enquiries open the official Contact page, which is also the destination of the live site's “Book a call” CTA.
+All copy and URLs are in `src/content.ts`, lightly edited from the official pages: [Home](https://2dot0farms.com/) and [Biochar](https://2dot0farms.com/biochar/). The prototype is a single page, so the Biochar page content lives in its own `#biochar` section.
 
-The prototype uses generated editorial illustrations in WebP format. The imagery is illustrative, including the laptop display and the featured project landscape. Confirm the proposed wordmark and imagery with the company before publishing, and supply a dedicated scheduling URL if one becomes available.
+Enquiries use the published phone number. "Send an enquiry" opens the official Biochar page, which hosts the live form, because this prototype has no submission endpoint.
+
+The images are generated illustrations in WebP format. They are not photographs of 2dot0 Farms or its land. Confirm the wordmark and imagery with the farm before publishing. Photos from the official site are not used, because reuse has not been authorized.

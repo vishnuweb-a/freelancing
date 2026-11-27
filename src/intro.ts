@@ -3,8 +3,8 @@ function shouldPlayIntro() {
   try {
     const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || location.hash
-      || (nav && nav.type !== 'navigate') || sessionStorage.getItem('bs-intro')) return false
-    sessionStorage.setItem('bs-intro', '1')
+      || (nav && nav.type !== 'navigate') || sessionStorage.getItem('2dot0-intro')) return false
+    sessionStorage.setItem('2dot0-intro', '1')
     return true
   } catch {
     return false

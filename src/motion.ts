@@ -124,6 +124,78 @@ export function useServicesSequence() {
   return root
 }
 
+/**
+ * One-shot "sheet rising" reveal: the [data-reveal] wrapper wipes open bottom-to-top while its
+ * children settle just behind the edge. Only the wrapper and its children move, so the section,
+ * its anchor and the sticky Services pin keep their layout. Returns a cleanup.
+ */
+function revealSection(section: HTMLElement, sheet: HTMLElement, scope: ReturnType<typeof createScope>) {
+  const content = [...sheet.children] as HTMLElement[]
+  const mobile = window.matchMedia('(max-width: 700px)').matches
+  const travel = mobile ? 12 : 20
+  const closed = 'inset(100% 0% 0% 0%)'
+  let done = false
+  let observer: IntersectionObserver | undefined
+  let tl: ReturnType<typeof createTimeline> | undefined
+
+  const clear = () => {
+    sheet.style.removeProperty('transform')
+    sheet.style.removeProperty('clip-path')
+    content.forEach(child => { child.style.removeProperty('transform'); child.style.removeProperty('opacity') })
+  }
+  // Services pins at its sticky top: the reveal must be over by then.
+  const pinned = () => section.getBoundingClientRect().top
+    <= (parseFloat(section.querySelector<HTMLElement>('.services-pin')?.style.top ?? '') || 0)
+  // Also settles a sheet a fast scroll skipped past between observer frames.
+  const onScroll = () => { if (pinned() || sheet.getBoundingClientRect().bottom < 0) finish() }
+  const onHash = () => {
+    const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)))
+    if (target && section.contains(target)) finish()
+  }
+  function finish() {
+    if (done) return
+    done = true
+    observer?.disconnect()
+    tl?.cancel()
+    clear()
+    window.removeEventListener('scroll', onScroll)
+    window.removeEventListener('hashchange', onHash)
+    section.removeEventListener('focusin', finish)
+  }
+  function play() {
+    scope.execute(() => {
+      tl = createTimeline({ defaults: { ease: 'outCubic' }, onComplete: finish })
+        .add(sheet, { y: [travel, 0], clipPath: [closed, 'inset(0% 0% 0% 0%)'], duration: mobile ? 400 : 520 }, 0)
+        .add(content, { y: [travel * 0.7, 0], opacity: [0, 1], duration: mobile ? 340 : 440, delay: stagger(mobile ? [0, 50] : [0, 80]) }, mobile ? 50 : 80)
+    })
+  }
+
+  let live = true
+  // Start after the startup splash clears so nothing plays (or hides) behind it.
+  introCleared.then(() => {
+    if (!live) return
+    onHash()
+    // Already on screen, above it, or the hash target: stay as is (sections are visible by default).
+    // A blank sliver peeking under the fold may still reveal on approach; real visible content may not.
+    if (done || sheet.getBoundingClientRect().top < window.innerHeight - 24) { done = true; return }
+    utils.set(sheet, { y: travel, clipPath: closed })
+    utils.set(content, { y: travel * 0.7, opacity: 0 })
+    window.addEventListener('hashchange', onHash)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    section.addEventListener('focusin', finish)
+    observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return
+      observer!.disconnect()
+      // Jumped or fast-scrolled into the middle of it (or entering from above): show it settled.
+      if (entry.boundingClientRect.top < window.innerHeight * 0.5) finish()
+      else play()
+    }, { rootMargin: '0px 0px -10% 0px' })
+    observer.observe(sheet)
+  })
+
+  return () => { live = false; finish() }
+}
+
 export function usePageMotion(hero = false) {
   const root = useRef<HTMLElement>(null)
 
@@ -169,17 +241,8 @@ export function usePageMotion(hero = false) {
             })
           }
         } else {
-          const observer = new IntersectionObserver(entries => {
-            scope.execute(() => {
-              for (const { target, isIntersecting } of entries) {
-                if (!isIntersecting) continue
-                observer.unobserve(target)
-                animate(target, { y: [13, 0], opacity: [0.72, 1], duration: 520, ease: 'outCubic' })
-              }
-            })
-          }, { threshold: 0.12 })
-          element.querySelectorAll('[data-reveal]').forEach(target => observer.observe(target))
-          cleanups.push(() => observer.disconnect())
+          const sheet = element.querySelector<HTMLElement>('[data-reveal]')
+          if (sheet) cleanups.push(revealSection(element, sheet, scope))
         }
 
         element.querySelectorAll<HTMLElement>('[data-hover]').forEach(card => {
