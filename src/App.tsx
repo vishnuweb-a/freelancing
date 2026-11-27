@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Layers3, Sprout, Trees } from 'lucide-react'
 import { ArrowDown } from './components/animate-ui/icons/arrow-down'
 import { ArrowRight } from './components/animate-ui/icons/arrow-right'
@@ -29,6 +29,7 @@ function CallUs({ closeMenu = false }: { closeMenu?: boolean }) {
 
 function Header() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const menuTarget = useRef<HTMLElement | null>(null)
   return <header className="shell header" id="top">
     <a className="skip" href="#main">Skip to content</a>
     <Brand />
@@ -39,10 +40,18 @@ function Header() {
     <div className="mobile-nav">
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetTrigger asChild><button type="button" className="menu-toggle" aria-label="Open navigation"><Menu size={23} animate={menuOpen} speed={1.5} aria-hidden /></button></SheetTrigger>
-        <SheetContent aria-describedby={undefined}>
+        <SheetContent aria-describedby={undefined} onCloseAutoFocus={event => {
+          // Radix would refocus the menu button and scroll back to the header; land on the chosen section instead.
+          const target = menuTarget.current
+          if (!target) return
+          menuTarget.current = null
+          event.preventDefault()
+          target.scrollIntoView()
+          target.focus({ preventScroll: true })
+        }}>
           <nav aria-label="Mobile navigation">
             {navigation.map(link => <IconTrigger key={link.href}><SheetClose asChild><a href={link.href} onClick={() => {
-              requestAnimationFrame(() => document.getElementById(link.href.slice(1))?.focus({ preventScroll: true }))
+              menuTarget.current = document.getElementById(link.href.slice(1))
             }}>{link.label}<ArrowUpRight size={20} aria-hidden /></a></SheetClose></IconTrigger>)}
           </nav>
           <CallUs closeMenu />
@@ -98,7 +107,7 @@ function Topics() {
         <IconTrigger><a className="text-link" href="#biochar">Explore Biochar <ArrowRight size={17} aria-hidden /></a></IconTrigger>
       </div>
       <div className="offering-grid" data-sequence>
-        {topics.map(item => <IconTrigger key={item.id}><a id={item.id} className="offering" data-hover href={item.href}>
+        {topics.map(item => <IconTrigger key={item.id}><a id={item.id} className="offering" data-hover data-reveal-item href={item.href}>
           <div className="offering-media" data-parallax><img src={asset(item.image)} alt={item.alt} width="512" height="690" loading="lazy" /></div>
           <div className="offering-content">
             <p>{item.kicker}</p>
@@ -122,7 +131,7 @@ function Biochar() {
         <p>{biochar.intro}</p>
       </div>
       <ol className="biochar-steps">
-        {biochar.steps.map(step => <li key={step.id} id={step.id} tabIndex={-1}>
+        {biochar.steps.map(step => <li key={step.id} id={step.id} tabIndex={-1} data-reveal-item>
           <h3>{step.title}</h3>
           <p>{step.text}</p>
         </li>)}
@@ -142,7 +151,7 @@ function Reasons() {
         </div>
       </div>
       <div className="article-grid">
-        {biochar.reasons.map(reason => <article key={reason.id} id={reason.id} tabIndex={-1} className="article reason">
+        {biochar.reasons.map(reason => <article key={reason.id} id={reason.id} tabIndex={-1} className="article reason" data-reveal-item>
           <div className="article-copy">
             <h3>{reason.title}</h3>
             <p>{reason.text}</p>

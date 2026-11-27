@@ -130,10 +130,13 @@ export function useServicesSequence() {
  * its anchor and the sticky Services pin keep their layout. Returns a cleanup.
  */
 function revealSection(section: HTMLElement, sheet: HTMLElement, scope: ReturnType<typeof createScope>) {
-  const content = [...sheet.children] as HTMLElement[]
+  // Children holding [data-reveal-item] cards are left to revealItems, which enters each card on its own.
+  const content = ([...sheet.children] as HTMLElement[]).filter(child => !child.querySelector('[data-reveal-item]'))
   const mobile = window.matchMedia('(max-width: 700px)').matches
   const travel = mobile ? 12 : 20
-  const closed = 'inset(100% 0% 0% 0%)'
+  // A bottom-up wipe on a sheet taller than the screen keeps its visible top clipped until the end: rise only.
+  const wipe = sheet.offsetHeight <= window.innerHeight
+  const closed = wipe ? 'inset(100% 0% 0% 0%)' : 'inset(0% 0% 0% 0%)'
   let done = false
   let observer: IntersectionObserver | undefined
   let tl: ReturnType<typeof createTimeline> | undefined
@@ -196,6 +199,86 @@ function revealSection(section: HTMLElement, sheet: HTMLElement, scope: ReturnTy
   return () => { live = false; finish() }
 }
 
+/**
+ * Short per-card entrance for [data-reveal-item] cards, observed one by one so stacked phone cards
+ * each enter as they reach the viewport. Cards in the desktop pinned sequence are left to it. Returns a cleanup.
+ */
+function revealItems(section: HTMLElement, items: HTMLElement[], scope: ReturnType<typeof createScope>) {
+  const travel = 16
+  const hidden = new Set<HTMLElement>()
+  const playing = new Map<HTMLElement, ReturnType<typeof animate>>()
+  let observer: IntersectionObserver | undefined
+  let live = true
+
+  // keepTransform: only zero our y through anime's transform cache, so another owner's x survives.
+  const settle = (item: HTMLElement, keepTransform = false) => {
+    hidden.delete(item)
+    observer?.unobserve(item)
+    playing.get(item)?.cancel()
+    playing.delete(item)
+    if (keepTransform) utils.set(item, { y: 0 })
+    else item.style.removeProperty('transform')
+    item.style.removeProperty('opacity')
+  }
+  const settleWhere = (test: (item: HTMLElement) => boolean) => [...hidden, ...playing.keys()].filter(test).forEach(item => settle(item))
+  const onFocus = (event: FocusEvent) => settleWhere(item => item.contains(event.target as Node))
+  const onHash = () => {
+    const target = location.hash && document.getElementById(decodeURIComponent(location.hash.slice(1)))
+    if (target) settleWhere(item => item.contains(target) || target.contains(item))
+  }
+  // A fast scroll can carry a card past the viewport between observer frames.
+  const onScroll = () => settleWhere(item => hidden.has(item) && item.getBoundingClientRect().bottom < 0)
+  // Widening into the desktop pinned sequence hands its cards over; resize and the query change race by engine.
+  const desktop = window.matchMedia('(min-width: 1100px)')
+  const onResize = () => {
+    if (desktop.matches) [...hidden, ...playing.keys()].filter(item => item.closest('[data-sequence]')).forEach(item => settle(item, true))
+  }
+
+  introCleared.then(() => {
+    // No observer means no way to reveal: leave everything visible.
+    if (!live || !('IntersectionObserver' in window)) return
+    const below = items.filter(item => !item.closest('.is-sequenced') && item.getBoundingClientRect().top >= window.innerHeight - 24)
+    if (!below.length) return
+    below.forEach(item => hidden.add(item))
+    onHash()
+    if (!hidden.size) return
+    utils.set([...hidden], { y: travel, opacity: 0 })
+    observer = new IntersectionObserver(entries => {
+      let order = 0
+      entries.forEach(entry => {
+        const item = entry.target as HTMLElement
+        if (!entry.isIntersecting || !hidden.has(item)) return
+        // Jumped into the middle of it: show it settled.
+        if (entry.boundingClientRect.top < window.innerHeight * 0.5) return settle(item)
+        hidden.delete(item)
+        observer!.unobserve(item)
+        scope.execute(() => {
+          playing.set(item, animate(item, {
+            y: [travel, 0], opacity: [0, 1], duration: 380, delay: order++ * 70, ease: 'outCubic', onComplete: () => settle(item),
+          }))
+        })
+      })
+    }, { threshold: 0.1 })
+    hidden.forEach(item => observer!.observe(item))
+    section.addEventListener('focusin', onFocus)
+    window.addEventListener('hashchange', onHash)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onResize)
+    desktop.addEventListener('change', onResize)
+  })
+
+  return () => {
+    live = false
+    settleWhere(() => true)
+    observer?.disconnect()
+    section.removeEventListener('focusin', onFocus)
+    window.removeEventListener('hashchange', onHash)
+    window.removeEventListener('scroll', onScroll)
+    window.removeEventListener('resize', onResize)
+    desktop.removeEventListener('change', onResize)
+  }
+}
+
 export function usePageMotion(hero = false) {
   const root = useRef<HTMLElement>(null)
 
@@ -243,14 +326,18 @@ export function usePageMotion(hero = false) {
         } else {
           const sheet = element.querySelector<HTMLElement>('[data-reveal]')
           if (sheet) cleanups.push(revealSection(element, sheet, scope))
+          const items = [...element.querySelectorAll<HTMLElement>('[data-reveal-item]')]
+          if (items.length) cleanups.push(revealItems(element, items, scope))
         }
 
+        // Touch browsers keep :hover after a tap, so hover zoom only applies where hover is real.
+        const canHover = window.matchMedia('(hover: hover)').matches
         element.querySelectorAll<HTMLElement>('[data-hover]').forEach(card => {
           // Card arrows are animated by Animate UI (IconTrigger); this only zooms the photo.
           const photo = card.querySelector('img')
           let timeline: ReturnType<typeof animate>[] = []
           function update() {
-            const active = card.matches(':hover, :focus-visible')
+            const active = card.matches(':focus-visible') || (canHover && card.matches(':hover'))
             timeline.forEach(animation => animation.cancel())
             timeline = []
             scope.execute(() => {
